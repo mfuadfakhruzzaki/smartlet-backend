@@ -1,3 +1,5 @@
+> Historical migration notes, not current configuration or evidence of a live deployment. Use the [README](README.md) for supported routes, environment variables and test instructions. Never apply a public read policy to the ebook bucket.
+
 # MinIO Migration Guide
 
 ## Overview
@@ -22,8 +24,8 @@ Aplikasi ini telah dimigrasi dari AWS S3 ke MinIO untuk object storage lokal. Mi
 ### 3. Konfigurasi Environment
 
 - `S3_ENDPOINT`: http://minio:9000 (dalam Docker)
-- `S3_ACCESS_KEY`: minioadmin (default)
-- `S3_SECRET_KEY`: minioadmin123 (default)
+- `S3_ACCESS_KEY`: <local-only> (default)
+- `S3_SECRET_KEY`: <local-only> (default)
 - `S3_BUCKET`: swiftlead-storage
 - `S3_REGION`: us-east-1
 
@@ -43,7 +45,7 @@ docker-compose up -d
 
 # Cek MinIO Web Console
 # http://localhost:9001
-# Login: minioadmin / minioadmin123 (atau sesuai .env)
+# Login: <local-only> / <local-only> (atau sesuai .env)
 ```
 
 ### 2. Production
@@ -97,11 +99,11 @@ Features:
 docker exec -it swiflet-minio sh
 
 # Install MC client
-curl https://dl.min.io/client/mc/release/linux-amd64/mc -o /usr/local/bin/mc
+# Install mc separately from a verified distribution.
 chmod +x /usr/local/bin/mc
 
 # Configure dan buat bucket
-mc alias set local http://localhost:9000 minioadmin minioadmin123
+mc alias set local http://localhost:9000 <local-only> <local-only>
 mc mb local/swiftlead-storage
 ```
 
@@ -122,10 +124,10 @@ Jika Anda ingin memigrate data dari AWS S3 ke MinIO:
 
 ```bash
 # Configure AWS profile
-mc alias set aws https://s3.amazonaws.com AWS_ACCESS_KEY AWS_SECRET_KEY
+mc alias set aws https://storage.example.invalid AWS_ACCESS_KEY AWS_SECRET_KEY
 
 # Configure MinIO
-mc alias set minio http://localhost:9000 minioadmin minioadmin123
+mc alias set minio http://localhost:9000 <local-only> <local-only>
 
 # Mirror bucket
 mc mirror aws/your-aws-bucket minio/swiftlead-storage
@@ -136,14 +138,14 @@ mc mirror aws/your-aws-bucket minio/swiftlead-storage
 1. **Ganti default credentials:**
 
 ```env
-MINIO_ROOT_USER=your_admin_user
-MINIO_ROOT_PASSWORD=very_secure_password_here
+MINIO_ROOT_USER=
+MINIO_ROOT_PASSWORD=
 ```
 
 2. **Use HTTPS in production:**
 
 ```env
-S3_ENDPOINT=https://your-minio-domain.com
+S3_ENDPOINT=
 ```
 
 3. **Setup reverse proxy** dengan SSL certificate

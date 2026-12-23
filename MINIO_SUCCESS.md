@@ -1,8 +1,10 @@
+> Historical migration notes, not current configuration or evidence of a live deployment. Use the [README](README.md) for supported routes, environment variables and test instructions. Never apply a public read policy to the ebook bucket.
+
 # ✅ MinIO Migration Completed Successfully!
 
 ## Summary
 
-Aplikasi **Swiflet Backend** telah berhasil dimigrasi dari AWS S3 ke **MinIO External Self-Hosted** di `https://minio.fuadfakhruz.id`.
+Aplikasi **Swiflet Backend** telah berhasil dimigrasi dari AWS S3 ke **MinIO External Self-Hosted** di `https://storage.example.invalid`.
 
 ## 🔧 Konfigurasi Final
 
@@ -10,19 +12,19 @@ Aplikasi **Swiflet Backend** telah berhasil dimigrasi dari AWS S3 ke **MinIO Ext
 
 ```env
 # MinIO External Self-Hosted
-S3_ENDPOINT=https://minio.fuadfakhruz.id
-S3_ACCESS_KEY=minioadmin
-S3_SECRET_KEY=3mto8a4dlhffxvja
+S3_ENDPOINT=
+S3_ACCESS_KEY=
+S3_SECRET_KEY=
 S3_BUCKET=swiftlead-storage
 S3_REGION=us-east-1
 ```
 
 ### MinIO Instance Details
 
-- **Console Web**: https://minio.fuadfakhruz.id/browser/swiftlead-storage
-- **API Endpoint**: https://minio.fuadfakhruz.id
+- **Console Web**: https://storage.example.invalid/browser/swiftlead-storage
+- **API Endpoint**: https://storage.example.invalid
 - **Bucket**: swiftlead-storage
-- **Credentials**: minioadmin / 3mto8a4dlhffxvja
+- **Credentials**: provide private deployment-specific values; rotate any historic credentials.
 
 ## ✅ Test Results
 
@@ -46,13 +48,13 @@ S3_REGION=us-east-1
 ### 2. Docker Compose (`docker-compose.yml`)
 
 - ✅ Configured for external MinIO (no local MinIO service needed)
-- ✅ Environment variables point to `https://minio.fuadfakhruz.id`
+- ✅ Environment variables point to `https://storage.example.invalid`
 - ✅ Removed dependency on local MinIO container
 
 ### 3. Configuration Files
 
 - ✅ Updated `.env.example` with MinIO configuration
-- ✅ Updated `.env` with production MinIO credentials
+
 - ✅ Compatible with existing handlers and upload functionality
 
 ## 📁 Supported File Operations
@@ -80,17 +82,17 @@ S3_REGION=us-east-1
 
 ```bash
 cd "c:\Users\fuadz\Documents\KULIAH\Semester 7\pdc\backend"
-go run scripts/test_minio.go
+go run ./cmd/test-minio
 ```
 
 ### Expected Output
 
 ```
 Testing MinIO Connection...
-MinIO Endpoint: https://minio.fuadfakhruz.id
+MinIO Endpoint: https://storage.example.invalid
 MinIO Bucket: swiftlead-storage
 MinIO Region: us-east-1
-MinIO Access Key: mi******in
+
 ✅ S3 Service initialized successfully!
 ✅ MinIO connection established!
 ✅ Bucket 'swiftlead-storage' is ready for use
@@ -109,7 +111,7 @@ MinIO Access Key: mi******in
 ### What Stayed the Same
 
 - ✅ All API endpoints remain unchanged
-- ✅ File upload/download functionality identical
+
 - ✅ Database integration unchanged
 - ✅ Handler logic unchanged
 - ✅ S3-compatible API ensures seamless transition
@@ -121,7 +123,7 @@ MinIO Access Key: mi******in
 ```bash
 # Copy environment variables
 cp .env.example .env
-# Edit .env if needed (already configured)
+
 
 # Start application
 docker-compose up -d
@@ -130,7 +132,7 @@ docker-compose up -d
 ### For Production
 
 ```bash
-# Environment variables already configured in docker-compose.yml
+
 # Just run:
 docker-compose up -d --build
 ```
@@ -147,7 +149,7 @@ docker-compose up -d --build
 
 ### Connection Issues
 
-- Verify MinIO instance at `https://minio.fuadfakhruz.id` is accessible
+- Verify MinIO instance at `https://storage.example.invalid` is accessible
 - Check credentials in `.env` file
 - Ensure bucket `swiftlead-storage` exists
 

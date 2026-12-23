@@ -20,6 +20,9 @@ func main() {
 	}
 
 	// Set Gin mode
+	if len(cfg.JWT.Secret) < 32 || cfg.Database.Password == "" || cfg.TimescaleDB.Password == "" {
+		log.Fatal("set DB_PASSWORD, TIMESCALE_PASSWORD and JWT_SECRET (32+ characters)")
+	}
 	gin.SetMode(cfg.Server.Mode)
 
 	// Initialize database connections
@@ -47,9 +50,12 @@ func main() {
 	}
 
 	// Initialize S3 service
-	s3Service, err := services.NewS3Service(cfg)
-	if err != nil {
-		log.Fatal("Failed to create S3 service:", err)
+	var s3Service *services.S3Service
+	if cfg.S3.AccessKey != "" || cfg.S3.SecretKey != "" {
+		s3Service, err = services.NewS3Service(cfg)
+		if err != nil {
+			log.Fatal("Failed to create S3 service:", err)
+		}
 	}
 
 	// Initialize handlers
@@ -59,7 +65,7 @@ func main() {
 	iotHandler := handlers.NewIoTHandler(db)
 	tagHandler := handlers.NewTagHandler(db)
 	commentHandler := handlers.NewCommentHandler(db)
-	ebookHandler := handlers.NewEBookHandler(db)
+	ebookHandler := handlers.NewEBookHandler(db, s3Service)
 	uploadHandler := handlers.NewUploadHandler(db, s3Service)
 
 	// Setup router
@@ -68,14 +74,14 @@ func main() {
 	// Start server
 	serverAddr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	log.Printf("Starting server on %s", serverAddr)
-	
+
 	if err := router.Run(serverAddr); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
 
-func setupRouter(cfg *config.Config, authHandler *handlers.AuthHandler, userHandler *handlers.UserHandler, 
-	articleHandler *handlers.ArticleHandler, iotHandler *handlers.IoTHandler, tagHandler *handlers.TagHandler, 
+func setupRouter(cfg *config.Config, authHandler *handlers.AuthHandler, userHandler *handlers.UserHandler,
+	articleHandler *handlers.ArticleHandler, iotHandler *handlers.IoTHandler, tagHandler *handlers.TagHandler,
 	commentHandler *handlers.CommentHandler, ebookHandler *handlers.EBookHandler, uploadHandler *handlers.UploadHandler) *gin.Engine {
 	router := gin.New()
 
@@ -91,7 +97,7 @@ func setupRouter(cfg *config.Config, authHandler *handlers.AuthHandler, userHand
 			"version": "0.0.3",
 		})
 	})
-	
+
 	router.HEAD("/health", func(c *gin.Context) {
 		c.Status(200)
 	})
@@ -128,9 +134,7 @@ func setupRouter(cfg *config.Config, authHandler *handlers.AuthHandler, userHand
 			users := protected.Group("/users")
 			{
 				users.GET("", userHandler.ListUsers)
-				users.POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "User created"})
-				})
+				users.POST("", notImplemented)
 				users.GET("/:id", userHandler.GetUser)
 				users.PATCH("/:id", userHandler.UpdateUser)
 				users.DELETE("/:id", userHandler.DeleteUser)
@@ -190,38 +194,22 @@ func setupRouter(cfg *config.Config, authHandler *handlers.AuthHandler, userHand
 			// Videos routes (placeholder)
 			videos := protected.Group("/videos")
 			{
-				videos.GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				})
-				videos.POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Video created"})
-				})
+				videos.GET("", notImplemented)
+				videos.POST("", notImplemented)
 			}
 
 			// Market routes (placeholder)
 			protected.Group("/weekly-prices").
-				GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				}).
-				POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Weekly price created"})
-				})
+				GET("", notImplemented).
+				POST("", notImplemented)
 
 			protected.Group("/harvests").
-				GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				}).
-				POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Harvest created"})
-				})
+				GET("", notImplemented).
+				POST("", notImplemented)
 
 			protected.Group("/harvest-sales").
-				GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				}).
-				POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Harvest sale created"})
-				})
+				GET("", notImplemented).
+				POST("", notImplemented)
 
 			// IoT routes
 			houses := protected.Group("/swiflet-houses")
@@ -243,47 +231,28 @@ func setupRouter(cfg *config.Config, authHandler *handlers.AuthHandler, userHand
 
 			// Request routes (placeholder)
 			protected.Group("/installation-requests").
-				GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				}).
-				POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Installation request created"})
-				})
+				GET("", notImplemented).
+				POST("", notImplemented)
 
 			protected.Group("/maintenance-requests").
-				GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				}).
-				POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Maintenance request created"})
-				})
+				GET("", notImplemented).
+				POST("", notImplemented)
 
 			protected.Group("/uninstallation-requests").
-				GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				}).
-				POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Uninstallation request created"})
-				})
+				GET("", notImplemented).
+				POST("", notImplemented)
 
 			// Transaction routes (placeholder)
 			protected.Group("/transactions").
-				GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				}).
-				POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Transaction created"})
-				})
+				GET("", notImplemented).
+				POST("", notImplemented)
 
 			protected.Group("/memberships").
-				GET("", func(c *gin.Context) {
-					c.JSON(200, gin.H{"data": []interface{}{}})
-				}).
-				POST("", func(c *gin.Context) {
-					c.JSON(201, gin.H{"message": "Membership created"})
-				})
+				GET("", notImplemented).
+				POST("", notImplemented)
 		}
 	}
 
 	return router
 }
+func notImplemented(c *gin.Context) { c.JSON(501, gin.H{"error": "Feature not implemented"}) }
