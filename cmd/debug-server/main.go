@@ -15,21 +15,16 @@ import (
 
 func main() {
 	fmt.Println("=== Debugging Server with Detailed Logging ===")
-	
+
 	// Load configuration
 	cfg, err := config.Load()
 	if err != nil {
 		log.Fatalf("Failed to load configuration: %v", err)
 	}
 
-	// Print S3 config (masked)
-	fmt.Printf("S3 Config:\n")
-	fmt.Printf("  AccessKey: %s\n", maskString(cfg.S3.AccessKey))
-	fmt.Printf("  SecretKey: %s\n", maskString(cfg.S3.SecretKey))
-	fmt.Printf("  Bucket: %s\n", cfg.S3.Bucket)
-	fmt.Printf("  Region: %s\n", cfg.S3.Region)
-	fmt.Printf("  Endpoint: %s\n", cfg.S3.Endpoint)
-	fmt.Println()
+	if len(cfg.JWT.Secret) < 32 {
+		log.Fatal("JWT_SECRET must be at least 32 characters")
+	}
 
 	// Initialize database connections
 	db, err := database.NewConnection(cfg)
@@ -60,7 +55,6 @@ func main() {
 			fmt.Printf("Method: %s\n", c.Request.Method)
 			fmt.Printf("Path: %s\n", c.Request.URL.Path)
 			fmt.Printf("Content-Type: %s\n", c.Request.Header.Get("Content-Type"))
-			fmt.Printf("Authorization: %s\n", maskAuthHeader(c.Request.Header.Get("Authorization")))
 			fmt.Printf("Content-Length: %s\n", c.Request.Header.Get("Content-Length"))
 		}
 		c.Next()
@@ -92,7 +86,7 @@ func main() {
 	uploads := protected.Group("/upload")
 	uploads.POST("/profile", func(c *gin.Context) {
 		fmt.Println("\n🔍 Starting profile upload handler...")
-		
+
 		// Check if user is authenticated
 		userID, exists := c.Get("user_id")
 		if !exists {
@@ -145,25 +139,8 @@ func main() {
 	fmt.Println("\n🚀 Starting debug server on :8080...")
 	fmt.Println("💡 Upload test: POST /v1/upload/profile with 'image' file")
 	fmt.Println("💡 Auth test: POST /v1/auth/login first to get token")
-	
-	if err := router.Run(":8080"); err != nil {
+
+	if err := router.Run("127.0.0.1:8080"); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
-}
-
-func maskString(s string) string {
-	if len(s) <= 4 {
-		return "****"
-	}
-	return s[:4] + "****" + s[len(s)-4:]
-}
-
-func maskAuthHeader(auth string) string {
-	if auth == "" {
-		return "None"
-	}
-	if len(auth) > 20 {
-		return auth[:20] + "..."
-	}
-	return auth
 }

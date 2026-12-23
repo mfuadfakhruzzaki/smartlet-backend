@@ -90,3 +90,7 @@ build-errors.log
 Smartlet_Backend_API_Collection.postman_collection.json
 POSTMAN_COLLECTION_README.md
 .env.fixed
+.env.deploy
+.env.*
+!.env.example
+mosquitto_config/

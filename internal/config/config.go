@@ -9,13 +9,13 @@ import (
 )
 
 type Config struct {
-	Database   DatabaseConfig
+	Database    DatabaseConfig
 	TimescaleDB TimescaleConfig
-	JWT        JWTConfig
-	Server     ServerConfig
-	MQTT       MQTTConfig
-	Redis      RedisConfig
-	S3         S3Config
+	JWT         JWTConfig
+	Server      ServerConfig
+	MQTT        MQTTConfig
+	Redis       RedisConfig
+	S3          S3Config
 }
 
 type DatabaseConfig struct {
@@ -80,7 +80,7 @@ func Load() (*Config, error) {
 			Host:     getEnv("DB_HOST", "localhost"),
 			Port:     getEnvAsInt("DB_PORT", 5432),
 			User:     getEnv("DB_USER", "postgres"),
-			Password: getEnv("DB_PASSWORD", "password"),
+			Password: getEnv("DB_PASSWORD", ""),
 			DBName:   getEnv("DB_NAME", "swiflet_db"),
 			SSLMode:  getEnv("DB_SSLMODE", "disable"),
 		},
@@ -88,16 +88,16 @@ func Load() (*Config, error) {
 			Host:     getEnv("TIMESCALE_HOST", "localhost"),
 			Port:     getEnvAsInt("TIMESCALE_PORT", 5432),
 			User:     getEnv("TIMESCALE_USER", "postgres"),
-			Password: getEnv("TIMESCALE_PASSWORD", "password"),
+			Password: getEnv("TIMESCALE_PASSWORD", ""),
 			DBName:   getEnv("TIMESCALE_DB", "swiflet_timeseries"),
 			SSLMode:  getEnv("TIMESCALE_SSLMODE", "disable"),
 		},
 		JWT: JWTConfig{
-			Secret: getEnv("JWT_SECRET", "default-secret-change-this"),
+			Secret: getEnv("JWT_SECRET", ""),
 			Expiry: getEnvAsDuration("JWT_EXPIRY", 24*time.Hour),
 		},
 		Server: ServerConfig{
-			Host: getEnv("SERVER_HOST", "0.0.0.0"),
+			Host: getEnv("SERVER_HOST", "127.0.0.1"),
 			Port: getEnvAsInt("SERVER_PORT", 8080),
 			Mode: getEnv("GIN_MODE", "debug"),
 		},

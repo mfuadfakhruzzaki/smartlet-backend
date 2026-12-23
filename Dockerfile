@@ -1,5 +1,5 @@
 # Build stage
-FROM golang:1.24-alpine AS builder
+FROM golang:1.27-alpine AS builder
 
 # Set working directory
 WORKDIR /app
@@ -20,13 +20,13 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -a -installsuffix cgo -o main ./cmd/server
 
 # Production stage
-FROM alpine:latest
+FROM alpine:3.23
 
 # Install ca-certificates and wget for HTTPS calls and health checks
 RUN apk --no-cache add ca-certificates wget
 
 # Create app directory
-WORKDIR /root/
+WORKDIR /app
 
 # Copy binary from builder stage
 COPY --from=builder /app/main .
@@ -42,4 +42,5 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=5s --retries=3 \
   CMD wget --no-verbose --tries=1 --spider http://localhost:8080/health || exit 1
 
 # Run the application
+USER 65532:65532
 CMD ["./main"]

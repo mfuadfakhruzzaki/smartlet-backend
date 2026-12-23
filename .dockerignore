@@ -1,0 +1,7 @@
+**
+!cmd/server/**
+!go.mod
+!go.sum
+!pkg/**
+!internal/**
+!migrations/**

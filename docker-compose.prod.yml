@@ -1,15 +1,13 @@
-version: "3.8"
-
-# Production configuration for Docker Compose
-# Usage: docker-compose -f docker-compose.yml -f docker-compose.prod.yml up -d
+# Legacy overlay; see DEPLOYMENT.md before use
+# Usage: docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 
 services:
-  # PostgreSQL Database - Production
+  # PostgreSQL Database
   postgres:
     restart: always
     environment:
       POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?required}
       POSTGRES_DB: ${DB_NAME}
     volumes:
       - postgres_prod_data:/var/lib/postgresql/data
@@ -17,12 +15,12 @@ services:
     # Remove port mapping for security (internal access only)
     ports: []
 
-  # TimescaleDB - Production
+  # TimescaleDB
   timescaledb:
     restart: always
     environment:
       POSTGRES_USER: ${TIMESCALE_USER}
-      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD}
+      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:?required}
       POSTGRES_DB: ${TIMESCALE_DB}
     volumes:
       - timescale_prod_data:/var/lib/postgresql/data
@@ -30,7 +28,7 @@ services:
     # Remove port mapping for security (internal access only)
     ports: []
 
-  # MQTT Broker - Production
+  # MQTT Broker
   mosquitto:
     restart: always
     volumes:
@@ -40,19 +38,17 @@ services:
       - mosquitto_prod_data:/mosquitto/data
       - mosquitto_prod_logs:/mosquitto/log
     # Only expose MQTT port, not websocket for security
-    ports:
-      - "1883:1883"
 
-  # Redis - Production
+  # Redis
   redis:
     restart: always
     volumes:
       - redis_prod_data:/data
     # Remove port mapping for security (internal access only)
     ports: []
-    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?required}
 
-  # Backend - Production
+  # Backend
   backend:
     restart: always
     environment:
@@ -60,7 +56,7 @@ services:
       DB_HOST: postgres
       DB_PORT: 5432
       DB_USER: ${DB_USER}
-      DB_PASSWORD: ${DB_PASSWORD}
+      DB_PASSWORD: ${DB_PASSWORD:?required}
       DB_NAME: ${DB_NAME}
       DB_SSLMODE: disable
 
@@ -68,12 +64,12 @@ services:
       TIMESCALE_HOST: timescaledb
       TIMESCALE_PORT: 5432
       TIMESCALE_USER: ${TIMESCALE_USER}
-      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD}
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:?required}
       TIMESCALE_DB: ${TIMESCALE_DB}
       TIMESCALE_SSLMODE: disable
 
       # JWT
-      JWT_SECRET: ${JWT_SECRET}
+      JWT_SECRET: ${JWT_SECRET:?required}
       JWT_EXPIRY: ${JWT_EXPIRY}
 
       # Server
@@ -95,7 +91,7 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD}
       REDIS_DB: 0
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     # Add health check for production monitoring
     healthcheck:
       test:
