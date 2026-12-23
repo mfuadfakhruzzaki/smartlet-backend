@@ -24,6 +24,11 @@ func NewUploadHandler(db *database.DB, s3Service *services.S3Service) *UploadHan
 
 // UploadUserProfile uploads user profile image
 func (h *UploadHandler) UploadUserProfile(c *gin.Context) {
+	if h.s3Service == nil {
+		c.JSON(503, models.ErrorResponse{Error: "Storage not configured"})
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 51<<20)
 	// Get user ID from context
 	userID, exists := c.Get("user_id")
 	if !exists {
@@ -47,7 +52,7 @@ func (h *UploadHandler) UploadUserProfile(c *gin.Context) {
 	result, err := h.s3Service.UploadUserProfileImage(file, header, userID.(int))
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, models.ErrorResponse{
-			Error: "Failed to upload file: " + err.Error(),
+			Error: "Failed to upload file",
 		})
 		return
 	}
@@ -75,6 +80,11 @@ func (h *UploadHandler) UploadUserProfile(c *gin.Context) {
 
 // UploadArticleCover uploads article cover image
 func (h *UploadHandler) UploadArticleCover(c *gin.Context) {
+	if h.s3Service == nil {
+		c.JSON(503, models.ErrorResponse{Error: "Storage not configured"})
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 51<<20)
 	articleID, err := strconv.Atoi(c.Param("article_id"))
 	if err != nil {
 		c.JSON(http.StatusBadRequest, models.ErrorResponse{
@@ -114,7 +124,7 @@ func (h *UploadHandler) UploadArticleCover(c *gin.Context) {
 	result, err := h.s3Service.UploadArticleCover(file, header, articleID)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, models.ErrorResponse{
-			Error: "Failed to upload file: " + err.Error(),
+			Error: "Failed to upload file",
 		})
 		return
 	}
@@ -143,6 +153,11 @@ func (h *UploadHandler) UploadArticleCover(c *gin.Context) {
 
 // UploadEBookFile uploads ebook file
 func (h *UploadHandler) UploadEBookFile(c *gin.Context) {
+	if h.s3Service == nil {
+		c.JSON(503, models.ErrorResponse{Error: "Storage not configured"})
+		return
+	}
+	c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, 51<<20)
 	// Get uploaded file
 	file, header, err := c.Request.FormFile("ebook")
 	if err != nil {
@@ -155,9 +170,13 @@ func (h *UploadHandler) UploadEBookFile(c *gin.Context) {
 
 	// Upload to S3
 	result, err := h.s3Service.UploadEBook(file, header)
+	if err == services.ErrInvalidEBook {
+		c.JSON(400, models.ErrorResponse{Error: err.Error()})
+		return
+	}
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, models.ErrorResponse{
-			Error: "Failed to upload file: " + err.Error(),
+			Error: "Failed to upload file",
 		})
 		return
 	}
@@ -171,33 +190,7 @@ func (h *UploadHandler) UploadEBookFile(c *gin.Context) {
 	})
 }
 
-// UploadHarvestProof uploads harvest proof photo
+// No proof route or persistence contract exists in the legacy API.
 func (h *UploadHandler) UploadHarvestProof(c *gin.Context) {
-	// Get user ID from context
-	userID, exists := c.Get("user_id")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, models.ErrorResponse{
-			Error: "User not authenticated",
-		})
-		return
-	}
-
-	// Get uploaded file
-	file, header, err := c.Request.FormFile("proof")
-	if err != nil {
-		c.JSON(http.StatusBadRequest, models.ErrorResponse{
-			Error: "No file uploaded",
-		})
-		return
-	}
-	defer file.Close()
-
-	// TODO: Implement actual S3 upload when service is ready
-	c.JSON(http.StatusOK, gin.H{
-		"message":     "File upload functionality will be implemented with S3 service",
-		"user_id":     userID,
-		"filename":    header.Filename,
-		"size":        header.Size,
-		"placeholder": true,
-	})
+	c.JSON(501, models.ErrorResponse{Error: "Harvest proof is not implemented"})
 }

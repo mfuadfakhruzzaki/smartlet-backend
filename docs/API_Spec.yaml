@@ -369,6 +369,38 @@ paths:
           description: Created
       security:
       - bearerAuth: []
+  /upload/ebook:
+    post:
+      summary: Upload a document; use the returned key as file_path
+      security: [{bearerAuth: []}]
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [ebook]
+              properties:
+                ebook: {type: string, format: binary}
+      responses:
+        '200': {description: Stored object and key}
+        '400': {description: Missing or invalid document}
+        '503': {description: Storage disabled}
+  /ebooks/{id}/download:
+    get:
+      summary: Download private ebook bytes
+      security: [{bearerAuth: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer}}
+      responses:
+        '200':
+          description: Attachment
+          content:
+            application/octet-stream:
+              schema: {type: string, format: binary}
+        '404': {description: Missing ebook or invalid stored key}
+        '502': {description: Storage error}
+        '503': {description: Storage disabled}
   /videos:
     get:
       tags:
@@ -845,17 +877,6 @@ components:
           type: string
         img_profile:
           type: string
-        status:
-          type: integer
-          description: opsional; default di-backend 0=pending, 1=approved/active,
-            2=rejected/suspended
-          enum:
-          - 0
-          - 1
-          - 2
-        role:
-          type: integer
-          description: opsional; default di-backend
     Users:
       type: object
       properties:
@@ -872,6 +893,7 @@ components:
           type: string
         password:
           type: string
+          writeOnly: true
         img_profile:
           type: string
         status:

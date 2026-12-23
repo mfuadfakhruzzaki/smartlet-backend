@@ -11,7 +11,7 @@ type User struct {
 	Name       string    `json:"name" db:"name" validate:"required"`
 	Location   *string   `json:"location" db:"location"`
 	NoTelp     *string   `json:"no_telp" db:"no_telp"`
-	Password   string    `json:"password,omitempty" db:"password" validate:"required,min=6"`
+	Password   string    `json:"-" db:"password" validate:"required,min=6"`
 	ImgProfile *string   `json:"img_profile" db:"img_profile"`
 	Status     *int      `json:"status" db:"status"` // 0=inactive, 1=active, 2=suspended
 	Role       *int      `json:"role" db:"role"`

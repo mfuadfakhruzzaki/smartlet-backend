@@ -7,6 +7,7 @@ import (
 	"strings"
 	"swiflet-backend/internal/database"
 	"swiflet-backend/internal/models"
+	"swiflet-backend/internal/services"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -14,12 +15,13 @@ import (
 )
 
 type EBookHandler struct {
+	storage  *services.S3Service
 	db       *database.DB
 	validate *validator.Validate
 }
 
-func NewEBookHandler(db *database.DB) *EBookHandler {
-	return &EBookHandler{
+func NewEBookHandler(db *database.DB, storage *services.S3Service) *EBookHandler {
+	return &EBookHandler{storage: storage,
 		db:       db,
 		validate: validator.New(),
 	}
@@ -158,9 +160,9 @@ func (h *EBookHandler) CreateEBook(c *gin.Context) {
 		return
 	}
 
-	if ebook.FilePath == "" {
+	if !services.ValidEBookKey(ebook.FilePath) {
 		c.JSON(http.StatusBadRequest, models.ErrorResponse{
-			Error: "File path cannot be empty",
+			Error: "Use the ebooks/ key returned by upload",
 		})
 		return
 	}
@@ -190,7 +192,7 @@ func (h *EBookHandler) CreateEBook(c *gin.Context) {
 		VALUES ($1, $2, $3, $4, $5)
 		RETURNING id, title, file_path, thumbnail_path, created_at, updated_at
 	`, ebook.Title, ebook.FilePath, ebook.ThumbnailPath, now, now).Scan(
-		&newEBook.ID, &newEBook.Title, &newEBook.FilePath, 
+		&newEBook.ID, &newEBook.Title, &newEBook.FilePath,
 		&newEBook.ThumbnailPath, &newEBook.CreatedAt, &newEBook.UpdatedAt,
 	)
 
@@ -283,9 +285,9 @@ func (h *EBookHandler) UpdateEBook(c *gin.Context) {
 		return
 	}
 
-	if ebook.FilePath == "" {
+	if !services.ValidEBookKey(ebook.FilePath) {
 		c.JSON(http.StatusBadRequest, models.ErrorResponse{
-			Error: "File path cannot be empty",
+			Error: "Use the ebooks/ key returned by upload",
 		})
 		return
 	}
@@ -309,7 +311,7 @@ func (h *EBookHandler) UpdateEBook(c *gin.Context) {
 	// Check if new title conflicts with existing ebook (excluding current ebook)
 	var count int
 	err = h.db.PostgreSQL.QueryRow(
-		"SELECT COUNT(*) FROM ebooks WHERE LOWER(title) = LOWER($1) AND id != $2", 
+		"SELECT COUNT(*) FROM ebooks WHERE LOWER(title) = LOWER($1) AND id != $2",
 		ebook.Title, id,
 	).Scan(&count)
 	if err != nil {
@@ -423,11 +425,23 @@ func (h *EBookHandler) DownloadEBook(c *gin.Context) {
 		return
 	}
 
-	// TODO: Implement actual file serving from S3 or local storage
-	// For now, return the file path info
-	c.JSON(http.StatusOK, gin.H{
-		"ebook":        ebook,
-		"download_url": ebook.FilePath, // This should be a signed URL in production
-		"message":      "File download functionality will be implemented with S3 service",
-	})
+	h.serveEBook(c, ebook.FilePath)
+}
+func (h *EBookHandler) serveEBook(c *gin.Context, key string) {
+	if h.storage == nil {
+		c.JSON(503, models.ErrorResponse{Error: "Storage not configured"})
+		return
+	}
+	body, size, err := h.storage.OpenEBook(c.Request.Context(), key)
+	switch err {
+	case services.ErrInvalidEBook, services.ErrMissingEBook:
+		c.JSON(404, models.ErrorResponse{Error: "EBook file unavailable"})
+		return
+	case nil:
+	default:
+		c.JSON(502, models.ErrorResponse{Error: "Storage unavailable"})
+		return
+	}
+	defer body.Close()
+	c.DataFromReader(200, size, "application/octet-stream", body, map[string]string{"Content-Disposition": "attachment", "X-Content-Type-Options": "nosniff", "Cache-Control": "private, no-store"})
 }

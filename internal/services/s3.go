@@ -1,8 +1,13 @@
 package services
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"github.com/aws/aws-sdk-go/aws/awserr"
+	"io"
 	"mime/multipart"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"swiflet-backend/internal/config"
@@ -39,6 +44,13 @@ var (
 )
 
 func NewS3Service(cfg *config.Config) (*S3Service, error) {
+	if cfg.S3.AccessKey == "" || cfg.S3.SecretKey == "" || cfg.S3.Bucket == "" || cfg.S3.Endpoint == "" {
+		return nil, fmt.Errorf("S3 endpoint, bucket, access key and secret key required")
+	}
+	endpoint, err := url.Parse(cfg.S3.Endpoint)
+	if err != nil || endpoint.Host == "" || endpoint.User != nil || (endpoint.Scheme != "https" && !(endpoint.Scheme == "http" && (endpoint.Hostname() == "localhost" || endpoint.Hostname() == "127.0.0.1" || endpoint.Hostname() == "minio"))) {
+		return nil, fmt.Errorf("use an HTTPS endpoint or local test MinIO")
+	}
 	// For MinIO, use default region if not specified
 	region := cfg.S3.Region
 	if region == "" {
@@ -50,11 +62,11 @@ func NewS3Service(cfg *config.Config) (*S3Service, error) {
 		Region:      aws.String(region),
 		Credentials: credentials.NewStaticCredentials(cfg.S3.AccessKey, cfg.S3.SecretKey, ""),
 	}
-	
+
 	// Configure for MinIO or other S3-compatible services
 	if cfg.S3.Endpoint != "" {
 		awsConfig.Endpoint = aws.String(cfg.S3.Endpoint)
-		awsConfig.S3ForcePathStyle = aws.Bool(true) // Required for MinIO
+		awsConfig.S3ForcePathStyle = aws.Bool(true)                                      // Required for MinIO
 		awsConfig.DisableSSL = aws.Bool(!strings.HasPrefix(cfg.S3.Endpoint, "https://")) // Auto-detect SSL
 	}
 
@@ -69,11 +81,6 @@ func NewS3Service(cfg *config.Config) (*S3Service, error) {
 		s3Client: s3.New(sess),
 		config:   cfg,
 	}
-
-	// For MinIO, skip bucket creation check to avoid API port issues
-	// Assume bucket exists and is accessible
-	fmt.Printf("Using MinIO endpoint: %s\n", cfg.S3.Endpoint)
-	fmt.Printf("Using bucket: %s\n", cfg.S3.Bucket)
 
 	return service, nil
 }
@@ -98,6 +105,9 @@ func (s *S3Service) UploadFile(file multipart.File, header *multipart.FileHeader
 
 	// Generate unique filename
 	filename := s.generateUniqueFilename(header.Filename, folder)
+	if folder == "ebooks" {
+		filename = "ebooks/" + uuid.NewString() + ext
+	}
 
 	// Upload to S3
 	result, err := s.uploader.Upload(&s3manager.UploadInput{
@@ -134,6 +144,9 @@ func (s *S3Service) UploadArticleCover(file multipart.File, header *multipart.Fi
 
 // UploadEBook uploads ebook file
 func (s *S3Service) UploadEBook(file multipart.File, header *multipart.FileHeader) (*UploadResult, error) {
+	if header.Size <= 0 || header.Size > 50<<20 || !s.isDocumentType(strings.ToLower(filepath.Ext(header.Filename))) {
+		return nil, ErrInvalidEBook
+	}
 	return s.UploadFile(file, header, "ebooks")
 }
 
@@ -181,15 +194,15 @@ func (s *S3Service) GeneratePresignedURL(key string, expiration time.Duration) (
 func (s *S3Service) generateUniqueFilename(originalFilename, folder string) string {
 	ext := filepath.Ext(originalFilename)
 	name := strings.TrimSuffix(filepath.Base(originalFilename), ext)
-	
+
 	// Sanitize filename
 	name = strings.ReplaceAll(name, " ", "_")
 	name = strings.ToLower(name)
-	
+
 	// Add UUID for uniqueness
 	uniqueID := uuid.New().String()[:8]
 	timestamp := time.Now().Format("20060102_150405")
-	
+
 	if folder != "" {
 		return fmt.Sprintf("%s/%s_%s_%s%s", folder, name, timestamp, uniqueID, ext)
 	}
@@ -231,43 +244,56 @@ func (s *S3Service) getMimeType(ext string) string {
 		".avi":  "video/x-msvideo",
 		".mov":  "video/quicktime",
 	}
-	
+
 	if mimeType, exists := mimeTypes[ext]; exists {
 		return mimeType
 	}
 	return "application/octet-stream"
 }
 
-// ensureBucketExists creates the bucket if it doesn't exist (useful for MinIO)
-func (s *S3Service) ensureBucketExists() error {
-	// Check if bucket exists
-	_, err := s.s3Client.HeadBucket(&s3.HeadBucketInput{
-		Bucket: aws.String(s.config.S3.Bucket),
-	})
-	
-	if err == nil {
-		// Bucket exists
-		return nil
-	}
-	
-	// Bucket doesn't exist, create it
-	_, err = s.s3Client.CreateBucket(&s3.CreateBucketInput{
-		Bucket: aws.String(s.config.S3.Bucket),
-	})
-	
-	if err != nil {
-		return fmt.Errorf("failed to create bucket %s: %w", s.config.S3.Bucket, err)
-	}
-	
-	return nil
+// CheckBucket is read-only; do not implicitly create a bucket.
+func (s *S3Service) CheckBucket() error {
+	_, err := s.s3Client.HeadBucket(&s3.HeadBucketInput{Bucket: aws.String(s.config.S3.Bucket)})
+	return err
 }
 
-// ListObjects lists all objects in the bucket
+var ErrInvalidEBook = errors.New("invalid ebook key or document type")
+var ErrMissingEBook = errors.New("ebook object missing")
+
+// Accept only the opaque object key returned by UploadEBook (never a URL or a file path).
+func ValidEBookKey(key string) bool {
+	name, ok := strings.CutPrefix(key, "ebooks/")
+	if !ok || name == "" || strings.ContainsAny(name, "/\\\r\n\x00") || strings.Contains(name, "..") {
+		return false
+	}
+	ext := strings.ToLower(filepath.Ext(name))
+	for _, kind := range DocTypes {
+		if kind == ext {
+			return true
+		}
+	}
+	return false
+}
+func (s *S3Service) OpenEBook(ctx context.Context, key string) (io.ReadCloser, int64, error) {
+	if !ValidEBookKey(key) {
+		return nil, 0, ErrInvalidEBook
+	}
+	obj, err := s.s3Client.GetObjectWithContext(ctx, &s3.GetObjectInput{Bucket: aws.String(s.config.S3.Bucket), Key: aws.String(key)})
+	if err != nil {
+		var failure awserr.RequestFailure
+		if errors.As(err, &failure) && failure.StatusCode() == 404 {
+			return nil, 0, ErrMissingEBook
+		}
+		return nil, 0, err
+	}
+	return obj.Body, aws.Int64Value(obj.ContentLength), nil
+}
+
 func (s *S3Service) ListObjects(prefix string) ([]*s3.Object, error) {
 	input := &s3.ListObjectsV2Input{
 		Bucket: aws.String(s.config.S3.Bucket),
 	}
-	
+
 	if prefix != "" {
 		input.Prefix = aws.String(prefix)
 	}

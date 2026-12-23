@@ -1,15 +1,14 @@
-# Production configuration for Docker Compose
-# Usage: docker-compose up -d
+# Local Compose (legacy production overrides are separate)
+# Usage: docker compose up -d
 
 services:
-  # PostgreSQL Database - Production
+  # PostgreSQL Database
   postgres:
     image: postgres:15-alpine
-    container_name: swiflet-postgres
     restart: always
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-password}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?required}
       POSTGRES_DB: ${DB_NAME:-swiflet_db}
     volumes:
       - postgres_prod_data:/var/lib/postgresql/data
@@ -22,14 +21,13 @@ services:
       timeout: 5s
       retries: 5
 
-  # TimescaleDB - Production
+  # TimescaleDB
   timescaledb:
-    image: timescale/timescaledb:latest-pg15
-    container_name: swiflet-timescaledb
+    image: timescale/timescaledb:2.19.3-pg15
     restart: always
     environment:
       POSTGRES_USER: ${TIMESCALE_USER:-postgres}
-      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:-password}
+      POSTGRES_PASSWORD: ${TIMESCALE_PASSWORD:?required}
       POSTGRES_DB: ${TIMESCALE_DB:-swiflet_timeseries}
     volumes:
       - timescale_prod_data:/var/lib/postgresql/data
@@ -42,25 +40,20 @@ services:
       timeout: 5s
       retries: 5
 
-  # MQTT Broker - Production
+  # MQTT Broker
   mosquitto:
     image: eclipse-mosquitto:2.0
-    container_name: swiflet-mqtt
     restart: always
     volumes:
       - ./mosquitto.conf:/mosquitto/config/mosquitto.conf
       - mosquitto_prod_data:/mosquitto/data
       - mosquitto_prod_logs:/mosquitto/log
-    ports:
-      - "1883:1883"
-      - "9001:9001"
     networks:
       - swiflet-network
 
-  # Redis - Production
+  # Redis
   redis:
     image: redis:7-alpine
-    container_name: swiflet-redis
     restart: always
     volumes:
       - redis_prod_data:/data
@@ -68,19 +61,18 @@ services:
       - swiflet-network
     command: redis-server --appendonly yes
 
-  # Backend - Production
+  # Backend
   backend:
     build:
       context: .
       dockerfile: Dockerfile
-    container_name: swiflet-backend
     restart: always
     environment:
       # Database
       DB_HOST: postgres
       DB_PORT: 5432
       DB_USER: ${DB_USER:-postgres}
-      DB_PASSWORD: ${DB_PASSWORD:-password}
+      DB_PASSWORD: ${DB_PASSWORD:?required}
       DB_NAME: ${DB_NAME:-swiflet_db}
       DB_SSLMODE: disable
 
@@ -88,12 +80,12 @@ services:
       TIMESCALE_HOST: timescaledb
       TIMESCALE_PORT: 5432
       TIMESCALE_USER: ${TIMESCALE_USER:-postgres}
-      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:-password}
+      TIMESCALE_PASSWORD: ${TIMESCALE_PASSWORD:?required}
       TIMESCALE_DB: ${TIMESCALE_DB:-swiflet_timeseries}
       TIMESCALE_SSLMODE: disable
 
       # JWT
-      JWT_SECRET: ${JWT_SECRET:-super-secret-jwt-key-for-development}
+      JWT_SECRET: ${JWT_SECRET:?required}
       JWT_EXPIRY: ${JWT_EXPIRY:-24h}
 
       # Server
@@ -115,14 +107,14 @@ services:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       REDIS_DB: 0
 
-      # MinIO S3 Storage (External Self-Hosted with Traefik)
-      S3_ENDPOINT: https://s3.fuadfakhruz.id
-      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-minioadmin}
-      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-3mto8a4dlhffxvja}
+      # Optional private S3-compatible storage
+      S3_ENDPOINT: ${S3_ENDPOINT:-}
+      S3_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
       S3_BUCKET: ${S3_BUCKET:-swiftlead-storage}
       S3_REGION: ${S3_REGION:-}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8080:8080"
     depends_on:
       postgres:
         condition: service_healthy
