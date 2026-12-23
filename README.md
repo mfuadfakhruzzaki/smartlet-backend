@@ -2,6 +2,19 @@
 
 API Go/Gin untuk konten, ebook, dan IoT. PostgreSQL menyimpan metadata, TimescaleDB menyimpan pembacaan, dan MQTT memakai kontrak lama `sensors/+/data`, bukan protokol gateway SwiftLead. S3-compatible storage opsional untuk berkas. Tidak ada target deployment otomatis.
 
+## Alur data
+
+```mermaid
+flowchart LR
+  C[Client] -->|Bearer JWT| G[Gin API]
+  G --> P[(PostgreSQL)]
+  G -->|Optional| O[Private S3 bucket]
+  M[MQTT] --> I[Ingestion]
+  I --> T[(TimescaleDB)]
+```
+
+[Referensi API](docs/API_Spec.yaml) · [Konfigurasi contoh](.env.example) · [Batas deployment](DEPLOYMENT.md)
+
 ## Build dan tes
 
 Gunakan Go 1.24+ (CI Go 1.27) dan Docker Compose v2 untuk stack lokal. Tidak perlu database atau kredensial untuk build dan unit test.
@@ -27,6 +40,13 @@ curl -fsS http://127.0.0.1:8080/health
 
 `GET /health` adalah liveness (`status: healthy`), bukan verifikasi dependensi. Untuk menjalankan `go run ./cmd/server` tanpa Compose, sediakan sendiri kedua database dan broker lokal yang dapat dijangkau. Lihat [catatan overlay](DEPLOYMENT.md).
 
+## Akses dan pemecahan masalah
+
+- `POST /v1/auth/register` tidak menerima `role` atau `status`. `GET /v1/users` hanya menampilkan profil sendiri; GET/PATCH/DELETE `/v1/users/:id` menolak identitas lain. Tidak ada peran admin tepercaya pada token lama. Login akun berstatus 2 ditolak.
+- `401`: gunakan Bearer dari login, bukan query string. `403`: cocokkan ID profil dengan subjek login. `501`: operasi masih berupa rancangan.
+- `503` pada ebook: periksa ketiga variabel koneksi dan bucket. `404`: simpan key, bukan URL. Tes CI memakai S3Mock sekali pakai; bukan bukti koneksi ke cloud.
+- Jika inisialisasi DB gagal, periksa nama database, healthcheck, dan volume yang sudah berisi data. Jangan menghapus volume sebagai langkah perbaikan.
+
 ## Ebook dan batas fitur
 
 Gunakan JWT dari `POST /v1/auth/login` sebagai Bearer. Isi `S3_ENDPOINT`, `S3_BUCKET`, `S3_ACCESS_KEY`, `S3_SECRET_KEY`, `S3_REGION` hanya untuk bucket privat terpisah yang sudah dibuat. Kosongkan kedua key bila storage tidak digunakan (upload/unduh 503). Tidak ada pembuatan bucket atau perubahan policy saat startup.
@@ -48,7 +68,7 @@ Tes memakai bucket sementara lokal, tanpa storage cloud. Konten ebook dapat diak
 
 ## 📝 License
 
-[Add your license here]
+Tidak ada lisensi eksplisit dalam sumber. Ketersediaan publik bukan izin redistribusi.
 
 ## 📞 Support
 

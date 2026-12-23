@@ -27,14 +27,6 @@ func NewAuthHandler(db *database.DB, cfg *config.Config) *AuthHandler {
 	}
 }
 
-// Helper function to get int value or default
-func getIntValue(ptr *int, defaultValue int) int {
-	if ptr != nil {
-		return *ptr
-	}
-	return defaultValue
-}
-
 // Register handles user registration
 func (h *AuthHandler) Register(c *gin.Context) {
 	var req models.RegisterRequest
@@ -53,6 +45,10 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		return
 	}
 
+	if req.Role != nil || req.Status != nil {
+		c.JSON(http.StatusBadRequest, models.ErrorResponse{Error: "Role and status are server-managed"})
+		return
+	}
 	// Check if email already exists
 	var count int
 	err := h.db.PostgreSQL.QueryRow("SELECT COUNT(*) FROM users WHERE email = $1", req.Email).Scan(&count)
@@ -85,9 +81,9 @@ func (h *AuthHandler) Register(c *gin.Context) {
 		INSERT INTO users (email, name, location, no_telp, password, img_profile, status, role, created_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING id, email, name, location, no_telp, img_profile, status, role, created_at
-	`, req.Email, req.Name, req.Location, req.NoTelp, hashedPassword, req.ImgProfile, 
-	   getIntValue(req.Status, 0), getIntValue(req.Role, 0), time.Now()).Scan(
-		&user.ID, &user.Email, &user.Name, &user.Location, &user.NoTelp, 
+	`, req.Email, req.Name, req.Location, req.NoTelp, hashedPassword, req.ImgProfile,
+		0, 0, time.Now()).Scan(
+		&user.ID, &user.Email, &user.Name, &user.Location, &user.NoTelp,
 		&user.ImgProfile, &user.Status, &user.Role, &user.CreatedAt,
 	)
 
@@ -139,7 +135,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 		SELECT id, email, name, location, no_telp, password, img_profile, status, role, created_at
 		FROM users WHERE email = $1
 	`, req.Email).Scan(
-		&user.ID, &user.Email, &user.Name, &user.Location, &user.NoTelp, &user.Password, 
+		&user.ID, &user.Email, &user.Name, &user.Location, &user.NoTelp, &user.Password,
 		&user.ImgProfile, &user.Status, &user.Role, &user.CreatedAt,
 	)
 
@@ -157,7 +153,7 @@ func (h *AuthHandler) Login(c *gin.Context) {
 	}
 
 	// Check password
-	if !utils.CheckPasswordHash(req.Password, user.Password) {
+	if !utils.CheckPasswordHash(req.Password, user.Password) || (user.Status != nil && *user.Status == 2) {
 		c.JSON(http.StatusUnauthorized, models.ErrorResponse{
 			Error: "Invalid credentials",
 		})
